@@ -17,6 +17,9 @@ countdownEndTick := 0
 countdownRemaining := 0
 notifyAfterSeconds := Integer(IniRead(configPath, "Settings", "ReminderMinutes", "60")) * 60
 reminderSound := IniRead(configPath, "Settings", "ReminderSound", "chimes.wav")
+scheduledReminderTime := IniRead(configPath, "Settings", "ScheduledReminderTime", "")
+scheduledReminderEnabled := scheduledReminderTime != ""
+scheduledReminderDate := ""
 isCustomPosition := IniRead(configPath, "Window", "CustomPosition", "0") = "1"
 isDragging := false
 dragMouseX := 0
@@ -68,6 +71,10 @@ reminderMenu.Add("第 60 分钟提醒", (*) => SetReminder(60))
 reminderMenu.Add("第 90 分钟提醒", (*) => SetReminder(90))
 reminderMenu.Add("自定义…", SetCustomReminder)
 A_TrayMenu.Add("提醒时点", reminderMenu)
+scheduledReminderMenu := Menu()
+scheduledReminderMenu.Add("设置定时提醒…", SetScheduledReminder)
+scheduledReminderMenu.Add("取消定时提醒", ClearScheduledReminder)
+A_TrayMenu.Add("定时提醒", scheduledReminderMenu)
 countdownMenu := Menu()
 countdownMenu.Add("启动倒计时…", StartCountdown)
 countdownMenu.Add("停止倒计时", StopCountdown)
@@ -125,6 +132,7 @@ PositionInTaskbar(*) {
 UpdateStatus(*) {
     global startTick, notified, paused, pausedElapsed, timeText, notifyAfterSeconds
     global countdownActive, countdownEndTick, countdownRemaining
+    global scheduledReminderTime, scheduledReminderEnabled, scheduledReminderDate
     if countdownActive {
         remaining := paused ? countdownRemaining : Max(0, Ceil((countdownEndTick - A_TickCount) / 1000))
         hours := Floor(remaining / 3600)
@@ -150,6 +158,16 @@ UpdateStatus(*) {
         notified := true
         TrayTip("已连续工作 " notifyAfterSeconds // 60 " 分钟，起来活动一下吧！", "久坐提醒", 17)
         StartReminderSound()
+    }
+
+    if !paused && scheduledReminderEnabled && scheduledReminderTime != "" {
+        todayKey := Format("{1:04}{2:02}{3:02}", A_YYYY, A_MM, A_DD)
+        currentTimeText := Format("{1:02}:{2:02}", A_Hour, A_Min)
+        if scheduledReminderDate != todayKey && currentTimeText = scheduledReminderTime {
+            scheduledReminderDate := todayKey
+            TrayTip("到达定时提醒时间 " scheduledReminderTime "，起来活动一下吧！", "定时提醒", 17)
+            StartReminderSound()
+        }
     }
 }
 
@@ -455,4 +473,37 @@ SetCustomReminder(*) {
         return
     }
     SetReminder(Integer(answer.Value))
+}
+
+SetScheduledReminder(*) {
+    global scheduledReminderTime, scheduledReminderEnabled, scheduledReminderDate, configPath
+    defaultValue := scheduledReminderTime != "" ? scheduledReminderTime : Format("{1:02}:{2:02}", A_Hour, A_Min)
+    answer := InputBox("请输入提醒时间（格式：HH:MM，例如 08:30）：", "设置定时提醒", "w320 h130", defaultValue)
+    if answer.Result != "OK"
+        return
+    value := Trim(answer.Value)
+    if !RegExMatch(value, "^\s*(\d{1,2})\s*:\s*([0-5]?\d)\s*$", &match) {
+        MsgBox("请输入有效时间，例如 08:30 或 9:05。", "定时提醒", 48)
+        return
+    }
+    hour := Integer(match[1])
+    minute := Integer(match[2])
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+        MsgBox("小时应为 0–23，分钟应为 0–59。", "定时提醒", 48)
+        return
+    }
+    scheduledReminderTime := Format("{1:02}:{2:02}", hour, minute)
+    scheduledReminderEnabled := true
+    scheduledReminderDate := ""
+    IniWrite(scheduledReminderTime, configPath, "Settings", "ScheduledReminderTime")
+    TrayTip("已设置定时提醒：" scheduledReminderTime, "定时提醒", 10)
+}
+
+ClearScheduledReminder(*) {
+    global scheduledReminderTime, scheduledReminderEnabled, scheduledReminderDate, configPath
+    scheduledReminderTime := ""
+    scheduledReminderEnabled := false
+    scheduledReminderDate := ""
+    IniDelete(configPath, "Settings", "ScheduledReminderTime")
+    TrayTip("已取消定时提醒。", "定时提醒", 10)
 }
