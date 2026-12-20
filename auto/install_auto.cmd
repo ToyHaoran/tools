@@ -14,6 +14,9 @@ rem      install_auto.cmd pwsh7  [-DryRun]   install PowerShell 7 (winget) when 
 rem      install_auto.cmd miniconda [-DryRun] [...]
 rem      install_auto.cmd tmux      [-DryRun] [...]   (always adds -InitConfig)
 rem      install_auto.cmd zoxide    [-DryRun] [...]
+rem      install_auto.cmd conda-fast [-DryRun] [...]
+rem                                          run install_conda_fast.ps1: regenerate the cached
+rem                                          conda fast-start + rewrite the pwsh 7 profiles
 rem      install_auto.cmd check              read-only: print pwsh / curl / winget / tmux / zoxide versions
 rem      install_auto.cmd help
 rem
@@ -38,6 +41,7 @@ if /i "%SUBCMD%"=="pwsh7" goto :run_pwsh7
 if /i "%SUBCMD%"=="miniconda" goto :run_miniconda
 if /i "%SUBCMD%"=="tmux" goto :run_tmux
 if /i "%SUBCMD%"=="zoxide" goto :run_zoxide
+if /i "%SUBCMD%"=="conda-fast" goto :run_condafast
 if /i "%SUBCMD%"=="check" goto :run_check
 if /i "%SUBCMD%"=="help" goto :usage
 if /i "%SUBCMD%"=="-h" goto :usage
@@ -63,10 +67,11 @@ echo   2  miniconda   run install_miniconda.ps1
 echo   3  tmux        run install_tmux.ps1 -InitConfig
 echo   4  zoxide      run install_zoxide.ps1
 echo   5  check       print tool versions ^(read-only^)
+echo   6  conda-fast  regenerate the cached conda fast-start ^(after conda upgrade / miniconda^)
 echo   q  quit
 echo.
 set "PICK="
-set /p "PICK=Select [1-5, q]: "
+set /p "PICK=Select [1-6, q]: "
 if not defined PICK goto :menu_quit
 set "PICK=%PICK: =%"
 if not defined PICK goto :menu
@@ -76,6 +81,7 @@ if "%PICK%"=="2" goto :run_miniconda
 if "%PICK%"=="3" goto :run_tmux
 if "%PICK%"=="4" goto :run_zoxide
 if "%PICK%"=="5" goto :run_check
+if "%PICK%"=="6" goto :run_condafast
 echo Invalid choice.
 goto :menu
 
@@ -159,7 +165,7 @@ set "RC=0"
 goto :finish
 
 rem ============================================================================
-rem  miniconda / tmux / zoxide - run the .ps1 installer with pwsh 7
+rem  miniconda / tmux / zoxide / conda-fast - run the .ps1 script with pwsh 7
 rem ============================================================================
 :run_miniconda
 title install_auto - miniconda
@@ -183,6 +189,38 @@ call :find_pwsh
 if not defined PWSH goto :no_pwsh
 "%PWSH%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%install_zoxide.ps1" %2 %3 %4 %5 %6 %7 %8 %9
 set "RC=%ERRORLEVEL%"
+goto :finish
+
+rem ============================================================================
+rem  conda-fast - regenerate the cached conda fast-start (pwsh 7 profiles)
+rem    install_conda_fast.ps1 runs "conda hook + conda activate <env>" ONCE, caches the
+rem    result in Documents\PowerShell\conda-fast-start\conda-activate-<env>.ps1 and rewrites
+rem    the pwsh 7 profiles to load that cache instead of spawning conda.exe (a Python
+rem    process) twice per shell start (~2.4 s -> ~0.6 s).
+rem    Re-run after: conda upgrade, env create/remove, install_miniconda.ps1 or
+rem    "conda init pwsh" - those write the slow blocks back.
+rem    Extra options (-DryRun, -EnvName, -BaseDir) are passed through to the .ps1 script.
+rem    The script is the repo copy (git managed); an older copy in Documents is used only
+rem    when the repo one is missing.
+rem ============================================================================
+:run_condafast
+title install_auto - conda-fast
+call :find_pwsh
+if not defined PWSH goto :no_pwsh
+set "FAST_PS1=%SCRIPT_DIR%install_conda_fast.ps1"
+if not exist "%FAST_PS1%" set "FAST_PS1=%USERPROFILE%\Documents\PowerShell\conda-fast-start\gen.ps1"
+if not exist "%FAST_PS1%" goto :condafast_missing
+"%PWSH%" -NoProfile -ExecutionPolicy Bypass -File "%FAST_PS1%" %2 %3 %4 %5 %6 %7 %8 %9
+set "RC=%ERRORLEVEL%"
+goto :finish
+
+:condafast_missing
+echo.
+echo conda fast-start script not found:
+echo   %SCRIPT_DIR%install_conda_fast.ps1
+echo   %USERPROFILE%\Documents\PowerShell\conda-fast-start\gen.ps1
+echo Run "%~dp0%~nx0 miniconda" first, then "%~dp0%~nx0 conda-fast".
+set "RC=1"
 goto :finish
 
 :no_pwsh
@@ -246,6 +284,7 @@ echo   pwsh7 [-DryRun]            install PowerShell 7 ^(pwsh^) when missing
 echo   miniconda [-DryRun] [...]  run install_miniconda.ps1
 echo   tmux [-DryRun] [...]       run install_tmux.ps1 -InitConfig
 echo   zoxide [-DryRun] [...]     run install_zoxide.ps1
+echo   conda-fast [-DryRun] [...] run install_conda_fast.ps1 ^(cached conda fast-start^)
 echo   check                      print pwsh / curl / winget / tmux / zoxide versions
 echo   help                       this text
 echo.
