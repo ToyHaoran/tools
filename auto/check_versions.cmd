@@ -4,10 +4,11 @@ rem  check_versions.cmd - print the versions of every external tool used by
 rem    install_miniconda.cmd / install_miniconda.ps1   (pwsh, powershell, curl,
 rem                                                     winget, conda, python, pip)
 rem    install_tmux.cmd      / install_tmux.ps1        (curl, psmux, tmux, pmux)
+rem    install_zoxide.cmd    / install_zoxide.ps1      (curl, zoxide)
 rem  Read-only: installs nothing, changes nothing. Double-click, or run it from
 rem  a terminal, then read the table. Ends with "pause" so the window stays.
 rem
-rem  Paths below are the defaults of the two installers - edit them if you used
+rem  Paths below are the defaults of the installers - edit them if you used
 rem  a different -BaseDir / -EnvName / -InstallDir.
 rem ============================================================================
 setlocal EnableExtensions EnableDelayedExpansion
@@ -15,6 +16,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 set "CONDA_BASE=D:\home\miniconda3"
 set "CONDA_ENV=tools"
 set "PSMUX_DIR=D:\home\psmux"
+set "ZOXIDE_DIR=D:\home\zoxide"
 set "ENV_PY=%CONDA_BASE%\envs\%CONDA_ENV%\python.exe"
 set "TMP_OUT=%TEMP%\check_versions_%RANDOM%.tmp"
 
@@ -38,6 +40,10 @@ echo.
 
 echo --- psmux / tmux ---------------------------------------------
 call :probe "tmux" tmux.exe "-V" 2 "%PSMUX_DIR%\tmux.exe"
+echo.
+
+echo --- zoxide ----------------------------------------------------
+call :probe "zoxide" zoxide.exe "--version" 1 "%ZOXIDE_DIR%\zoxide.exe"
 echo.
 
 pause
