@@ -1,41 +1,52 @@
 ; Alt+M 自动翻译，自动复制并打开迷你查词窗口查询
-#HotIf WinExist("迷你查词 ahk_exe eudic.exe")
+winTitle := "迷你查词 ahk_exe eudic.exe"
+
+#HotIf WinActive("迷你查词 ahk_exe eudic.exe")
 Esc::Send "^+m"
 #HotIf
 
+; Ctrl+Shift+M 欧路查词小窗口
+; 注意更新后安装会导致提升至管理员权限（弹窗+确认权限），而此时的脚本是普通权限，无法发送Ctrl+C/V到迷你查词，需要重启一下欧路才行。
+
 !m::{
-    A_Clipboard := ""          ; 清空旧内容
-    Send "^c"                  ; 发出复制指令
-    Sleep 100
+    ; 1. 复制选中文字
+    A_Clipboard := ""
+    Send "^c"
+
+    if !ClipWait(1)
+        return
+
     text := Trim(A_Clipboard)
 
-    if (text = "") {
-        Send "^+m"
+    if (text = "")
         return
-    }
 
-    winTitle := "迷你查词 ahk_exe eudic.exe"
+    ; 2. 检测迷你查词窗口
+    hwnd := WinExist(winTitle)
 
-    ; 如果窗口已存在，就激活它
-    if WinExist(winTitle) {
-        WinActivate(winTitle)
-        WinWaitActive(winTitle,, 1)
-    } else {
-        ; 不存在，调出迷你查词
+    if !hwnd {
         Send "^+m"
-        if !WinWait(winTitle,, 1) {
+
+        hwnd := WinWait(winTitle,, 2)
+
+        if !hwnd {
             MsgBox "未检测到欧路迷你查词窗口"
             return
         }
-        WinActivate(winTitle)
-        WinWaitActive(winTitle,, 1)
     }
-    Sleep 80
-    ; 输入文本
+
+    ; 3. 激活窗口
+    WinActivate "ahk_id " hwnd
+
+    if !WinWaitActive("ahk_id " hwnd,, 2)
+        return
+
+    Sleep 50
+
+    ; 4. 输入并查询
     Send "^a"
     Sleep 50
-    Send "^v"
-    ; SendText text
+    SendText text
     Sleep 50
     Send "{Enter}"
 }
