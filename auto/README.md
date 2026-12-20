@@ -2,12 +2,12 @@
 
 位置：`D:\home\tools\python\`
 
-| 文件                      | 说明                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `install_auto.cmd`              | 统一入口（纯 cmd；双击弹菜单，一项完成后回到菜单直到 `q` 退出；带子命令直接跑）：`pwsh7` / `miniconda` / `tmux` / `zoxide` / `check`，见下文「统一入口 install_auto.cmd」     |
-| `install_miniconda.ps1` | 主脚本（下载 → 静默安装 → 建环境 → 设为默认 → 验证），**幂等**，可重复运行；需要 PowerShell 7（`#Requires -Version 7.0`） |
-| `requirements.txt`      | 常用第三方包清单（pandas、duckdb、copyparty 等），`pip install -r` 一键安装，见下文「常用第三方包」                                 |
-| `logs\`                 | 每次运行的日志（`install_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志                                   |
+| 文件                      | 说明                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `install_auto.cmd`      | 统一入口（纯 cmd；双击弹菜单，一项完成后回到菜单直到 `q` 退出；带子命令直接跑）：`pwsh7` / `miniconda` / `tmux` / `zoxide` / `check`，见下文「统一入口 install_auto.cmd」 |
+| `install_miniconda.ps1` | 主脚本（下载 → 静默安装 → 建环境 → 设为默认 → 验证），**幂等**，可重复运行；需要 PowerShell 7（`#Requires -Version 7.0`）                                                 |
+| `requirements.txt`      | 常用第三方包清单（pandas、duckdb、copyparty 等），`pip install -r` 一键安装，见下文「常用第三方包」                                                                                 |
+| `logs\`                 | 每次运行的日志（`install_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志                                                                                   |
 
 ## 快速开始
 
@@ -171,10 +171,10 @@ Get-Content "$env:USERPROFILE\Documents\PowerShell\Microsoft.PowerShell_profile.
 
 位置：`D:\home\tools\python\`
 
-| 文件                   | 说明                                                                                                                 |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `install_tmux.ps1`   | 主脚本（下载 → 校验 → 解压 → 加 PATH → 可选配置 → 冒烟测试），**幂等**，可重复运行                        |
-| `logs\`              | 每次运行的日志（`tmux_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志                     |
+| 文件                 | 说明                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `install_tmux.ps1` | 主脚本（下载 → 校验 → 解压 → 加 PATH → 可选配置 → 冒烟测试），**幂等**，可重复运行    |
+| `logs\`            | 每次运行的日志（`tmux_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志 |
 
 **是什么**：用 Rust + ConPTY 从零写的 Windows 原生终端复用器，命令 / 键位 / 配置都照 tmux 来（包里自带 `psmux.exe`、`pmux.exe`、`tmux.exe` 三个等价入口，直接敲 `tmux` 就行）。会话跑在后台 server 进程里，关掉 Windows Terminal 只是 detach，任务继续跑，`tmux attach` 回来就能看到实时输出和 scrollback。仓库：[https://github.com/psmux/psmux](https://github.com/psmux/psmux)
 
@@ -302,29 +302,29 @@ Get-ChildItem D:\home\tools\auto\logs\tmux_*.log | Sort-Object LastWriteTime | S
 
 本机的 PowerShell 已统一到 7（`install_auto.cmd pwsh7` 用 winget 装 `Microsoft.PowerShell`，MSIX 版，`pwsh.exe`）：
 
-| 项目                                    | 现状                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows Terminal 默认 profile           | `defaultProfile` = PowerShell 7 的 GUID `{574e775e-4f2a-5b96-ac1e-a2962a402336}`，新开标签直接进 pwsh 7                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Anaconda PowerShell Prompt (miniconda3) | `commandline` 从 `powershell.exe …` 改成 `pwsh.exe -ExecutionPolicy Bypass -NoExit -Command & 'D:\home\miniconda3\shell\condabin\conda-hook.ps1' ; conda activate 'D:\home\miniconda3'`（仍然激活 base，符合这个名字的语义）                                                                                                                                                                                                                                                                          |
-| pwsh 的 conda 钩子                      | `conda init pwsh` → `Documents\PowerShell\profile.ps1`（`#region conda initialize` 块，由 conda 管理）                                                                                                                                                                                                                                                                                                                                                                                                |
-| pwsh 的默认环境 / helpers               | `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`：`# >>> default conda env: tools >>>` 自动激活块 + 从旧 profile 迁过来的 `unix-like helpers`（`ll` 别名、把 `D:\Git\bin` 临时加进会话 PATH）                                                                                                                                                                                                                                                                                               |
-| 统一入口                                | `install_auto.cmd`（纯 cmd，pwsh 缺失时也能跑）：双击弹菜单 `1 pwsh7 / 2 miniconda / 3 tmux / 4 zoxide / 5 check / q quit`，一项完成后自动回到菜单直到 `q` 退出（无 `pause`）；带子命令直接执行，跑完打印 `ExitCode` 即退出。`miniconda`/`tmux`/`zoxide` 只用 `pwsh.exe`，没装会提示先跑 `install_auto.cmd pwsh7`（不再回退 5.1） |
+| 项目                                    | 现状                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows Terminal 默认 profile           | `defaultProfile` = PowerShell 7 的 GUID `{574e775e-4f2a-5b96-ac1e-a2962a402336}`，新开标签直接进 pwsh 7                                                                                                                                                                                                                                                                                                                                                                                    |
+| Anaconda PowerShell Prompt (miniconda3) | `commandline` 从 `powershell.exe …` 改成 `pwsh.exe -ExecutionPolicy Bypass -NoExit -Command & 'D:\home\miniconda3\shell\condabin\conda-hook.ps1' ; conda activate 'D:\home\miniconda3'`（仍然激活 base，符合这个名字的语义）                                                                                                                                                                                                                                                            |
+| pwsh 的 conda 钩子                      | `conda init pwsh` → `Documents\PowerShell\profile.ps1`（`#region conda initialize` 块，由 conda 管理）                                                                                                                                                                                                                                                                                                                                                                                  |
+| pwsh 的默认环境 / helpers               | `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`：`# >>> default conda env: tools >>>` 自动激活块 + 从旧 profile 迁过来的 `unix-like helpers`（`ll` 别名、把 `D:\Git\bin` 临时加进会话 PATH）                                                                                                                                                                                                                                                                                 |
+| 统一入口                                | `install_auto.cmd`（纯 cmd，pwsh 缺失时也能跑）：双击弹菜单 `1 pwsh7 / 2 miniconda / 3 tmux / 4 zoxide / 5 check / q quit`，一项完成后自动回到菜单直到 `q` 退出（无 `pause`）；带子命令直接执行，跑完打印 `ExitCode` 即退出。`miniconda`/`tmux`/`zoxide` 只用 `pwsh.exe`，没装会提示先跑 `install_auto.cmd pwsh7`（不再回退 5.1）                                                                                                                                          |
 | 安装 PowerShell 7                       | `install_auto.cmd pwsh7`（纯 cmd）：`pwsh` 已装（PATH、`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe`、`%ProgramFiles%\PowerShell\7\pwsh.exe`）→ 打印版本并跳过；没装 → `winget install --id Microsoft.PowerShell --exact --source winget --silent --accept-package-agreements --accept-source-agreements`，装完再探测一次并验证 `pwsh --version`；没 winget → 打 WARN、给出 GitHub releases 链接、退出码 1；`-DryRun` 只打印计划。`install_miniconda.ps1` 不再负责装 pwsh |
-| psmux 的 pane                           | `pwsh` 存在就默认用它当 pane 里的 shell（实测 pane 里 `$PSVersionTable.PSVersion` = 7.7.1，`CONDA_DEFAULT_ENV` = `tools`）                                                                                                                                                                                                                                                                                                                                                                           |
+| psmux 的 pane                           | `pwsh` 存在就默认用它当 pane 里的 shell（实测 pane 里 `$PSVersionTable.PSVersion` = 7.7.1，`CONDA_DEFAULT_ENV` = `tools`）                                                                                                                                                                                                                                                                                                                                                             |
 
 ## 统一入口 install_auto.cmd
 
 `D:\home\tools\auto\install_auto.cmd` 是唯一的 cmd 入口（原来的 `install_pwsh7.cmd` / `install_miniconda.cmd` / `install_tmux.cmd` / `install_zoxide.cmd` / `check_versions.cmd` 已合并进来并删除）：
 
-| 子命令 | 作用 |
-| --- | --- |
-| `install_auto.cmd`（无参数，双击） | 菜单：`1` pwsh7、`2` miniconda、`3` tmux、`4` zoxide、`5` check、`q` 退出；一项完成后自动回到菜单（没有 "Press any key"），直到输入 `q` |
-| `install_auto.cmd pwsh7 [-DryRun]` | 没装 PowerShell 7 时用 winget 装；已装则打印版本并跳过 |
-| `install_auto.cmd miniconda [-DryRun] [...]` | 调 `install_miniconda.ps1`，后面的参数原样透传 |
-| `install_auto.cmd tmux [-DryRun] [...]` | 调 `install_tmux.ps1`，固定带 `-InitConfig` |
-| `install_auto.cmd zoxide [-DryRun] [...]` | 调 `install_zoxide.ps1` |
-| `install_auto.cmd check` | 只读：打印 `pwsh` / `curl` / `winget` / `tmux` / `zoxide` 版本 |
-| `install_auto.cmd help` | 用法 |
+| 子命令                                         | 作用                                                                                                                                                  |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `install_auto.cmd`（无参数，双击）           | 菜单：`1` pwsh7、`2` miniconda、`3` tmux、`4` zoxide、`5` check、`q` 退出；一项完成后自动回到菜单（没有 "Press any key"），直到输入 `q` |
+| `install_auto.cmd pwsh7 [-DryRun]`           | 没装 PowerShell 7 时用 winget 装；已装则打印版本并跳过                                                                                                |
+| `install_auto.cmd miniconda [-DryRun] [...]` | 调 `install_miniconda.ps1`，后面的参数原样透传                                                                                                      |
+| `install_auto.cmd tmux [-DryRun] [...]`      | 调 `install_tmux.ps1`，固定带 `-InitConfig`                                                                                                       |
+| `install_auto.cmd zoxide [-DryRun] [...]`    | 调 `install_zoxide.ps1`                                                                                                                             |
+| `install_auto.cmd check`                     | 只读：打印 `pwsh` / `curl` / `winget` / `tmux` / `zoxide` 版本                                                                              |
+| `install_auto.cmd help`                      | 用法                                                                                                                                                  |
 
 ```bat
 install_auto.cmd pwsh7 -DryRun
@@ -356,10 +356,10 @@ $env:CONDA_DEFAULT_ENV          # tools
 
 位置：`D:\home\tools\auto\`
 
-| 文件                   | 说明                                                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `install_zoxide.ps1` | 主脚本（下载 → 校验 → 解压 → 加 PATH → 写 profile 集成 → 验证），**幂等**，可重复运行                                 |
-| `logs\`              | 每次运行的日志（`zoxide_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志                               |
+| 文件                   | 说明                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `install_zoxide.ps1` | 主脚本（下载 → 校验 → 解压 → 加 PATH → 写 profile 集成 → 验证），**幂等**，可重复运行   |
+| `logs\`              | 每次运行的日志（`zoxide_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志 |
 
 **是什么**：zoxide 是 Rust 写的「会学习的 cd」：按 frecency（访问频率 + 最近访问）给目录打分，`z <关键词>` 直接跳到最匹配的目录，不用记完整路径。仓库：[https://github.com/ajeetdsouza/zoxide](https://github.com/ajeetdsouza/zoxide)
 
