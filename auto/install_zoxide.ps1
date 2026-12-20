@@ -3,6 +3,8 @@
     One-click installer: zoxide (the "cd that learns") -> -InstallDir + User PATH + PowerShell profile.
 
 .DESCRIPTION
+    Requires PowerShell 7 (pwsh) - run install_pwsh7.cmd first when pwsh is missing.
+
     zoxide is a smarter cd command: it remembers the directories you visit and "z <keyword>" jumps to
     the best match (frecency = frequency + recency). On Windows it is a single zoxide.exe.
 
@@ -13,8 +15,7 @@
          the built-in table in this script
       3. Extract zoxide.exe (+ README.md, LICENSE, CHANGELOG.md) to -InstallDir
       4. Prepend -InstallDir to the User PATH (registry, keeps REG_EXPAND_SZ, broadcast WM_SETTINGCHANGE)
-      5. Shell integration: append a marked block to the PowerShell profiles (pwsh 7 first, then
-         Windows PowerShell 5.1):
+      5. Shell integration: append a marked block to the PowerShell 7 (pwsh) profile:
              Invoke-Expression (& { (zoxide init powershell | Out-String) })
          re-running only replaces the block, never stacks it (-SkipProfile turns this off,
          -Cmd cd replaces the built-in cd, -Cmd j uses "j" instead of "z")
@@ -62,6 +63,9 @@
 .EXAMPLE
     .\install_zoxide.ps1 -Version 0.11.0 -Proxy http://127.0.0.1:7897 -Cmd cd
 #>
+
+#Requires -Version 7.0
+
 [CmdletBinding()]
 param(
     [string]$InstallDir = 'D:\home\zoxide',
@@ -116,7 +120,7 @@ function Write-LogDetail {
     }
 }
 
-# Run a native command without letting stderr abort the script (PS 5.1 behaviour).
+# Run a native command without letting stderr abort the script.
 function Invoke-Native {
     param([string]$FilePath, [string[]]$Arguments)
     $old = $ErrorActionPreference
@@ -202,14 +206,8 @@ function Get-ReleaseInfo {
             Digest = $digest
         }
     }
-    # PowerShell 7 turns the ISO date into a [datetime]; Windows PowerShell 5.1 keeps the string
-    $pub = $rel.published_at
-    if ($pub -is [datetime]) {
-        $pubText = $pub.ToString('yyyy-MM-dd')
-    } else {
-        $pubText = [string]$pub
-        $pubText = $pubText.Substring(0, [Math]::Min(10, $pubText.Length))
-    }
+    # PowerShell 7 (ConvertFrom-Json) turns the ISO date into a [datetime]
+    $pubText = ([datetime]$rel.published_at).ToString('yyyy-MM-dd')
     return [pscustomobject]@{
         Version     = ([string]$rel.tag_name -replace '^[vV]', '')
         Tag         = [string]$rel.tag_name
@@ -276,20 +274,6 @@ function Get-InstalledVersion {
     $r = Invoke-Native $Exe @('--version')
     foreach ($l in $r.Output) {
         if ([string]$l -match '^zoxide\s+(\S+)') { return $Matches[1] }
-    }
-    return $null
-}
-
-# PowerShell 7: resolve pwsh from PATH, else from the usual install locations
-# (%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe = MSIX / Store app execution alias,
-#  %ProgramFiles%\PowerShell\7\pwsh.exe       = MSI install directory).
-function Find-Pwsh {
-    $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    foreach ($c in @(
-            (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe'),
-            (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'))) {
-        if (Test-Path -LiteralPath $c) { return $c }
     }
     return $null
 }
@@ -483,11 +467,8 @@ function Invoke-Main {
         elseif ($knownSha) { $refSha = ([string]$knownSha).ToLowerInvariant() }
     }
 
-    # PowerShell profiles that get the init block (pwsh 7 first, then Windows PowerShell 5.1)
-    $profiles = @()
-    if (Find-Pwsh) { $profiles += (Join-Path $env:USERPROFILE 'Documents\PowerShell\Microsoft.PowerShell_profile.ps1') }
-    else { Write-Log 'pwsh (PowerShell 7) not found - only the Windows PowerShell 5.1 profile gets the init block' }
-    $profiles += (Join-Path $env:USERPROFILE 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1')
+    # PowerShell profile that gets the init block (pwsh 7)
+    $profiles = @((Join-Path $env:USERPROFILE 'Documents\PowerShell\Microsoft.PowerShell_profile.ps1'))
 
     if ($DryRun) {
         if ($targetVer) {

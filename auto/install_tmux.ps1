@@ -3,6 +3,8 @@
     One-click installer: psmux (native tmux for Windows) -> -InstallDir + User PATH.
 
 .DESCRIPTION
+    Requires PowerShell 7 (pwsh) - run install_pwsh7.cmd first when pwsh is missing.
+
     psmux is a native Windows terminal multiplexer (Rust + ConPTY) that speaks the tmux command
     language and ships three binaries: psmux.exe, pmux.exe and tmux.exe. Sessions live in a
     background server process, so closing the terminal only detaches - the task keeps running and
@@ -55,6 +57,9 @@
 .EXAMPLE
     .\install_tmux.ps1 -Version 3.4.0 -Proxy http://127.0.0.1:7897 -InitConfig
 #>
+
+#Requires -Version 7.0
+
 [CmdletBinding()]
 param(
     [string]$InstallDir = 'D:\home\psmux',
@@ -110,7 +115,7 @@ function Write-LogDetail {
     }
 }
 
-# Run a native command without letting stderr abort the script (PS 5.1 behaviour).
+# Run a native command without letting stderr abort the script.
 function Invoke-Native {
     param([string]$FilePath, [string[]]$Arguments)
     $old = $ErrorActionPreference
@@ -189,14 +194,8 @@ function Get-ReleaseInfo {
     foreach ($a in @($rel.assets)) {
         $assets += [pscustomobject]@{ Name = [string]$a.name; Size = [int64]$a.size; Url = [string]$a.browser_download_url }
     }
-    # PowerShell 7 turns the ISO date into a [datetime]; Windows PowerShell 5.1 keeps the string
-    $pub = $rel.published_at
-    if ($pub -is [datetime]) {
-        $pubText = $pub.ToString('yyyy-MM-dd')
-    } else {
-        $pubText = [string]$pub
-        $pubText = $pubText.Substring(0, [Math]::Min(10, $pubText.Length))
-    }
+    # PowerShell 7 (ConvertFrom-Json) turns the ISO date into a [datetime]
+    $pubText = ([datetime]$rel.published_at).ToString('yyyy-MM-dd')
     return [pscustomobject]@{
         Version     = ([string]$rel.tag_name -replace '^[vV]', '')
         Tag         = [string]$rel.tag_name
@@ -623,8 +622,7 @@ function Invoke-Main {
     if (Get-Command pwsh -ErrorAction SilentlyContinue) {
         Write-Log 'pane shell: PowerShell 7 (pwsh) found'
     } else {
-        Write-Log 'WARN: pwsh (PowerShell 7) not found - panes fall back to Windows PowerShell 5.1'
-        Write-Log '      recommended: winget install --id Microsoft.PowerShell'
+        Write-Log 'WARN: pwsh (PowerShell 7) not found on PATH - run install_pwsh7.cmd first'
     }
 
     $conf = $null

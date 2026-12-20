@@ -1,8 +1,8 @@
 @echo off
 rem ============================================================================
 rem  check_versions.cmd - print the versions of every external tool used by
-rem    install_miniconda.cmd / install_miniconda.ps1   (pwsh, powershell, curl,
-rem                                                     winget, conda, python, pip)
+rem    install_pwsh7.cmd                                (winget, pwsh)
+rem    install_miniconda.cmd / install_miniconda.ps1   (pwsh, curl, winget)
 rem    install_tmux.cmd      / install_tmux.ps1        (curl, psmux, tmux, pmux)
 rem    install_zoxide.cmd    / install_zoxide.ps1      (curl, zoxide)
 rem  Read-only: installs nothing, changes nothing. Double-click, or run it from
@@ -28,9 +28,8 @@ for /f "delims=" %%V in ('ver') do echo   windows : %%V
 echo   host    : %COMPUTERNAME% (user: %USERNAME%)
 echo.
 
-echo --- shells (script hosts + double-click launchers) -----------
+echo --- shell (script host + double-click launchers) -------------
 call :probe "pwsh" pwsh.exe "--version" 1 "%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe" "%ProgramFiles%\PowerShell\7\pwsh.exe"
-call :probe "powershell" powershell.exe "-NoLogo -NoProfile -Command $PSVersionTable.PSVersion.ToString()" 1 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 echo.
 
 echo --- download / install helpers -------------------------------
