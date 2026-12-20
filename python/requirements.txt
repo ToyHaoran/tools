@@ -1,0 +1,46 @@
+# 常用 Python 第三方包（conda 环境 tools）
+# 安装：pip install -r D:\home\tools\python\requirements.txt
+# 升级：pip install -U -r D:\home\tools\python\requirements.txt
+# 导出当前环境快照：pip freeze > requirements.lock.txt
+
+# ===== 数据处理 =====
+pandas            # DataFrame / CSV / Excel
+numpy             # 数值计算
+duckdb            # 本地分析型数据库，可直接查 CSV/Parquet/DataFrame
+pyarrow           # Parquet / Arrow 内存格式（duckdb、pandas 加速）
+openpyxl          # 读写 .xlsx
+xlsxwriter        # 写 .xlsx（带格式、图表）
+
+# ===== 网络 / 抓取 =====
+requests          # 同步 HTTP
+httpx             # 同步 + 异步 HTTP
+beautifulsoup4    # HTML 解析
+lxml              # 高速 XML/HTML 解析器（bs4 后端）
+
+# ===== 文件服务 / Web =====
+copyparty         # 一键文件分享 / 上传服务器（copyparty -h）
+flask             # 轻量 Web 框架
+fastapi           # 异步 API 框架
+uvicorn           # ASGI 服务器（跑 fastapi 用）
+
+# ===== 命令行 / 通用工具 =====
+rich              # 终端表格、进度、高亮
+tqdm              # 进度条
+click             # 命令行参数解析
+pyyaml            # YAML 读写
+python-dotenv     # 读取 .env
+
+# ===== 图像 / 可视化 =====
+pillow            # 图像处理（PIL）
+matplotlib        # 绘图
+
+# ===== 交互 / 开发 =====
+ipython           # 增强交互式 Python
+pytest            # 单元测试
+
+# ===== 可选（体积较大，按需取消注释）=====
+# jupyterlab      # 交互式笔记本
+# scikit-learn    # 机器学习
+# sqlalchemy      # ORM / 数据库抽象
+# playwright      # 浏览器自动化（装完还需 playwright install chromium）
+# selenium        # 浏览器自动化
