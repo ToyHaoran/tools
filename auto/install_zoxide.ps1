@@ -3,7 +3,7 @@
     One-click installer: zoxide (the "cd that learns") -> -InstallDir + User PATH + PowerShell profile.
 
 .DESCRIPTION
-    Requires PowerShell 7 (pwsh) - run install_pwsh7.cmd first when pwsh is missing.
+    Requires PowerShell 7 (pwsh) - run "install_auto.cmd pwsh7" first when pwsh is missing.
 
     zoxide is a smarter cd command: it remembers the directories you visit and "z <keyword>" jumps to
     the best match (frecency = frequency + recency). On Windows it is a single zoxide.exe.

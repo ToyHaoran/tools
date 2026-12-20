@@ -3,7 +3,7 @@
     One-click installer: psmux (native tmux for Windows) -> -InstallDir + User PATH.
 
 .DESCRIPTION
-    Requires PowerShell 7 (pwsh) - run install_pwsh7.cmd first when pwsh is missing.
+    Requires PowerShell 7 (pwsh) - run "install_auto.cmd pwsh7" first when pwsh is missing.
 
     psmux is a native Windows terminal multiplexer (Rust + ConPTY) that speaks the tmux command
     language and ships three binaries: psmux.exe, pmux.exe and tmux.exe. Sessions live in a
@@ -622,7 +622,7 @@ function Invoke-Main {
     if (Get-Command pwsh -ErrorAction SilentlyContinue) {
         Write-Log 'pane shell: PowerShell 7 (pwsh) found'
     } else {
-        Write-Log 'WARN: pwsh (PowerShell 7) not found on PATH - run install_pwsh7.cmd first'
+        Write-Log 'WARN: pwsh (PowerShell 7) not found on PATH - run "install_auto.cmd pwsh7" first'
     }
 
     $conf = $null

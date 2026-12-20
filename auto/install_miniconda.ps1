@@ -3,7 +3,7 @@
     One-click installer: Miniconda + a default conda env (default: D:\home\miniconda3 + "tools" / python 3.12).
 
 .DESCRIPTION
-    Requires PowerShell 7 (pwsh) - run install_pwsh7.cmd first when pwsh is missing.
+    Requires PowerShell 7 (pwsh) - run "install_auto.cmd pwsh7" first when pwsh is missing.
 
     Steps performed (all idempotent - safe to re-run):
       1. Download Miniconda3 installer (curl.exe, resumable) and install silently to -BaseDir
