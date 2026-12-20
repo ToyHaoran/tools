@@ -6,8 +6,8 @@
 | ------------------------- | --------------------------------------------------------------------------------------------------- |
 | `install_miniconda.ps1` | 主脚本（下载 → 静默安装 → 建环境 → 设为默认 → 验证），**幂等**，可重复运行                |
 | `install_miniconda.cmd` | 双击入口（自动以 `-ExecutionPolicy Bypass` 调起 ps1，结束会 pause）                               |
-| `logs\`                 | 每次运行的日志（`install_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志 |
 | `requirements.txt`      | 常用第三方包清单（pandas、duckdb、copyparty 等），`pip install -r` 一键安装，见下文「常用第三方包」 |
+| `logs\`                 | 每次运行的日志（`install_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志 |
 
 ## 快速开始
 
@@ -117,3 +117,137 @@ Get-Content "$env:USERPROFILE\Documents\WindowsPowerShell\profile.ps1"
 Get-Content "$env:USERPROFILE\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1"
 [Environment]::GetEnvironmentVariable('Path','User')
 ```
+
+---
+
+# psmux（Windows 原生 tmux）
+
+位置：`D:\home\tools\python\`
+
+| 文件                 | 说明                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `install_tmux.ps1` | 主脚本（下载 → 校验 → 解压 → 加 PATH → 可选配置 → 冒烟测试），**幂等**，可重复运行          |
+| `install_tmux.cmd` | 双击入口（自动以 `-ExecutionPolicy Bypass` 调起 ps1 并带 `-InitConfig`，结束会 pause）          |
+| `logs\`            | 每次运行的日志（`tmux_yyyyMMdd_HHmmss.log`）；`-DryRun` 只打印到控制台，不改动系统也不写日志 |
+
+**是什么**：用 Rust + ConPTY 从零写的 Windows 原生终端复用器，命令 / 键位 / 配置都照 tmux 来（包里自带 `psmux.exe`、`pmux.exe`、`tmux.exe` 三个等价入口，直接敲 `tmux` 就行）。会话跑在后台 server 进程里，关掉 Windows Terminal 只是 detach，任务继续跑，`tmux attach` 回来就能看到实时输出和 scrollback。仓库：<https://github.com/psmux/psmux>
+
+本机已装好：`D:\home\psmux\`（psmux 3.4.0），该目录已前置进用户 PATH，起步配置写在 `%USERPROFILE%\.psmux.conf`。
+
+## 安装
+
+双击 `install_tmux.cmd`，或在 PowerShell 中：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\home\tools\python\install_tmux.ps1 -InitConfig
+```
+
+先看它要做什么（不改动系统）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\home\tools\python\install_tmux.ps1 -DryRun
+```
+
+## 参数
+
+| 参数                | 默认值                  | 说明                                                                                                                              |
+| ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `-InstallDir`     | `D:\home\psmux`       | 安装目录（三个 exe + README.md / LICENSE 直接放这里）                                                                           |
+| `-Version`        | `latest`              | 要装的版本；`latest` 走 GitHub API 查最新，也可显式写 `3.4.0`                                                                   |
+| `-DownloadDir`    | `%TEMP%\psmux_setup`  | zip 缓存目录（断点续传，大小 / 哈希校验通过才装）                                                                               |
+| `-Proxy`          | 系统代理                | GitHub 下载代理，如 `http://127.0.0.1:7897`；默认自动读 Windows（WinINET）系统代理，`-NoProxy` 强制直连                         |
+| `-DryRun`         | —                       | 只打印将执行的操作，不改动系统、不写日志                                                                                          |
+| `-KeepZip`        | —                       | 保留下载的 zip（默认装完删除）                                                                                                    |
+| `-SkipPathUpdate` | —                       | 不改用户 PATH                                                                                                                     |
+| `-InitConfig`     | —                       | 仅当 `~/.psmux.conf`、`~/.psmuxrc`、`~/.tmux.conf`、`~/.config/psmux/psmux.conf` 都不存在时，写一份起步配置                    |
+| `-SkipVerify`     | —                       | 跳过 detach/attach 冒烟测试（版本检查仍会做）                                                                                     |
+
+## 脚本做了什么
+
+1. **定位版本**：`/releases/latest`（或 `-Version` 指定的 tag）取版本号和本机架构对应的资产（x64 / arm64 / x86 → `psmux-v<ver>-windows-<arch>.zip`）。
+2. **下载**：`curl.exe -L --retry 5 --max-time 900`，已下了一半时 `-C -` 续传；代理取 `-Proxy`，否则读 `HKCU\...\Internet Settings` 的 `ProxyEnable/ProxyServer`；无 curl 时退回 `Invoke-WebRequest`。
+3. **校验**：比对 GitHub API 给出的资产大小 + 内置 SHA256 表（`3.4.0|x64` = `a66b6be7…0f721`，来自 winget 清单）；表里没有的版本只校验大小并打印实际 SHA256。
+4. **解压安装**：先解到 `DownloadDir\extract`，再把 `psmux.exe`、`pmux.exe`、`tmux.exe`、`README.md`、`LICENSE` 复制进 `-InstallDir`。**覆盖前**用 `psmux ls` 检查是否有会话在跑：有会话就报错并提示先 `tmux kill-server`（不动你的会话）；只有 psmux 空闲的 warm server（没有会话）时直接把它停掉再继续。
+5. **写 PATH**：把 `-InstallDir` 前置进 `HKCU\Environment\Path`（保留 `REG_EXPAND_SZ`、去重、已在最前则跳过），并广播 `WM_SETTINGCHANGE` 让新终端生效。
+6. **可选配置**（`-InitConfig`）：按 psmux 的搜索顺序（`~/.psmux.conf` → `~/.psmuxrc` → `~/.tmux.conf` → `~/.config/psmux/psmux.conf`）检查，**任何一个已存在就不动**；否则写 `~/.psmux.conf`（`mouse on`、`history-limit 50000`、`base-index 1`、`pane-base-index 1`、`renumber-windows on`、状态栏、`Prefix + r` 重载配置）。
+7. **验证**：`psmux -V` / `tmux -V`；检查用户 PATH 是否含安装目录；检查 `pwsh` 是否存在（没有则提示 pane 会退回 Windows PowerShell 5.1）；打印当前生效的配置文件；最后跑**冒烟测试**：`new-session -d` 建后台会话 → `ls` 能看到 → `send-keys` 敲一条 `Write-Output psmux_smoke_ok` → `capture-pane -p` 抓到这行输出 → `show-options -g history-limit` 确认配置生效 → `kill-session`。这条链路就是「任务扔后台、随时抓屏看日志」的最小闭环。
+
+## 日常用法（和 tmux 一样）
+
+```powershell
+tmux new -s work            # 新建命名会话（psmux / pmux / tmux 三个名字等价）
+tmux                        # 不命名直接开一个会话
+tmux new -A -s work         # 有就 attach，没有就新建（做 Windows Terminal profile 最合适）
+```
+
+会话里常用键（前缀默认 `Ctrl-b`，和 tmux 一致）：
+
+| 按键                             | 作用                                                     |
+| -------------------------------- | -------------------------------------------------------- |
+| `Ctrl-b` `d`                   | detach：退出但不杀任务（直接关窗口也一样，只是 detach）  |
+| `Ctrl-b` `%` / `Ctrl-b` `"`    | 左右 / 上下分屏                                          |
+| `Ctrl-b` `←↑↓→` / `o`        | 切换 pane                                                |
+| `Ctrl-b` `z`                   | 当前 pane 最大化 / 还原                                  |
+| `Ctrl-b` `c` / `n` / `p` / `,` | 新窗口 / 下一个 / 上一个窗口 / 重命名窗口               |
+| `Ctrl-b` `[`                   | 进 copy-mode（vi 键位）：`/` 搜索、`g` `G` 首尾、`q` 退出 |
+| `Ctrl-b` `]`                   | 粘贴 psmux 缓冲区（终端里更常用 `Ctrl+Shift+V` / 右键）  |
+| `Ctrl-b` `r`                   | 重载 `~/.psmux.conf`（起步配置里绑的）                   |
+| `Ctrl-b` `s` / `w`             | 选会话 / 选窗口（带实时预览）                            |
+| `Ctrl-b` `?`                   | 列出全部键位                                             |
+
+命令行（不进会话也能用）：
+
+```powershell
+tmux ls                               # 列会话
+tmux attach -t work                   # 回到会话：实时输出 + scrollback 都在
+tmux capture-pane -t work -p -S -200  # 不 attach，直接抓最近 200 行屏幕输出（看日志 / 写脚本很好用）
+tmux send-keys -t work 'Get-Content app.log -Wait -Tail 50' Enter   # 从外面往 pane 里敲命令
+tmux new-window -t work -n log        # 在会话里再开一个窗口（比如专门看日志）
+tmux kill-session -t work             # 结束会话（里面的任务一起结束）
+tmux kill-server                      # 结束全部会话
+```
+
+## 推荐工作流：任务扔后台 + 随时看实时 log
+
+```powershell
+# 1) 起会话，任务在里面跑（前台跑，输出直接打在屏幕上）
+tmux new -s worker
+python app.py
+
+# 2) 按 Ctrl-b d 脱离，或直接关掉 Windows Terminal —— 任务继续在后台跑
+
+# 3) 回来看：画面和 scrollback 都在，输出实时继续刷
+tmux attach -t worker
+
+# 不想进会话、只想扫一眼最近输出：
+tmux capture-pane -t worker -p -S -100
+
+# 任务本身写日志文件的话，会话里 Ctrl-b c 开个新窗口持续跟文件最省事：
+Get-Content app.log -Wait -Tail 50
+```
+
+会话「关终端不死」，但要**结束**得用 `tmux kill-session -t <name>`（或 `tmux kill-server`）；关机 / 重启也会结束。
+
+## 注意事项
+
+- **推荐装 PowerShell 7**（`winget install --id Microsoft.PowerShell`）：psmux 默认拿 `pwsh` 当 pane 里的 shell，没装会退回 Windows PowerShell 5.1（能用，体验略差）。想换 pane 里的 shell，在 `~/.psmux.conf` 写 `set -g default-shell cmd`（或 `powershell` / `wsl` / `"C:/Program Files/Git/bin/bash.exe"`）。
+- **GitHub 下载需要代理**：本机 curl 直连 release 资产会被重置连接，脚本默认自动读系统代理（WinINET，`127.0.0.1:7897`）；代理换了用 `-Proxy` 指定。
+- **状态目录** `~/.psmux\`：server 注册表、日志、`config-warnings.log`（配置里写错或不支持的行记在这里，启动时状态栏也会提示——不会让整份配置失效，其余行照常加载）。
+- **warm pool（空闲内存）**：psmux 默认预启动几个备用 shell 让 `new-session` / `new-window` 秒开，代价是空闲时常驻一个 server + 备用 shell（每个备用进程约 100 MB 工作集）。对「只扔后台任务 + 看日志」的用法可以在 `~/.psmux.conf` 里 `set -g warm-pool-size 0` 关掉（会话创建略慢一点，几乎不占空闲内存）。
+- **升级**：再跑一次脚本即可（同版本会跳过下载 / 解压，新版本覆盖三个 exe）。覆盖前需没有正在运行的会话，否则先 `tmux kill-server`。
+- **卸载**：`tmux kill-server` → 删 `D:\home\psmux` → 从用户 PATH 去掉这一项 → 按需删 `%USERPROFILE%\.psmux.conf` 与 `%USERPROFILE%\.psmux`。
+- 原有 `.tmux.conf` 可直接复用（不认识的选项打一行警告后跳过）；`.psmux.conf` 优先级高于 `.tmux.conf`。
+
+## 手工排查
+
+```powershell
+D:\home\psmux\psmux.exe -V                        # 版本
+(Get-Command tmux).Source                         # 实际解析到的 tmux.exe
+[Environment]::GetEnvironmentVariable('Path','User')
+Get-Content "$env:USERPROFILE\.psmux.conf"        # 当前生效的配置
+Get-Content "$env:USERPROFILE\.psmux\config-warnings.log" -ErrorAction SilentlyContinue
+Get-Process psmux,pmux,tmux -ErrorAction SilentlyContinue
+Get-ChildItem D:\home\tools\python\logs\tmux_*.log | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content
+```
+
+
