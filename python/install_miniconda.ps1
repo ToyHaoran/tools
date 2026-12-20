@@ -7,13 +7,17 @@
       1. Download Miniconda3 installer (curl.exe, resumable) and install silently to -BaseDir
       2. Accept Anaconda channel Terms of Service (required by conda 25+/26.x, non-interactive)
       3. Create conda env -EnvName with -PythonVersion
-      4. Make that env the machine default:
+      4. PowerShell 7 (pwsh): install it with winget ("Microsoft.PowerShell") when it is missing
+         (-SkipPwsh turns this off); already installed -> skipped
+      5. Make that env the machine default:
            - prepend  <env>, <env>\Scripts, <env>\Library\bin, <base>\condabin  to User PATH (registry, keeps REG_EXPAND_SZ)
            - conda init powershell  (hook -> Documents\WindowsPowerShell\profile.ps1)
-           - append auto-activation block -> Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1
+           - conda init pwsh        (hook -> Documents\PowerShell\profile.ps1)   [when pwsh is available]
+           - append auto-activation block -> Documents\PowerShell\Microsoft.PowerShell_profile.ps1 (pwsh, done first)
+             and -> Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1 (Windows PowerShell 5.1)
            - set CurrentUser ExecutionPolicy to RemoteSigned if it would block profiles
            - keep cmd AutoRun clean: a conda hook there would run for EVERY "cmd /c ..." call (incl. tooling)
-      5. Optional: conda clean --all (-CleanCache), verify env + PATH + profile
+      6. Optional: conda clean --all (-CleanCache), verify env + PATH + profile
 
 .PARAMETER BaseDir
     Miniconda install root. Must not contain spaces (NSIS /D= limitation).
@@ -42,8 +46,11 @@
 .PARAMETER SkipPathUpdate
     Do not modify the User PATH.
 
+.PARAMETER SkipPwsh
+    Do not install PowerShell 7 (pwsh) with winget when it is missing.
+
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File D:\home\tools\python\install_miniconda.ps1
+    pwsh -ExecutionPolicy Bypass -File D:\home\tools\python\install_miniconda.ps1
 
 .EXAMPLE
     .\install_miniconda.ps1 -BaseDir D:\home\miniconda3 -EnvName tools -PythonVersion 3.12 -CleanCache
@@ -58,7 +65,8 @@ param(
     [switch]$DryRun,
     [switch]$CleanCache,
     [switch]$KeepInstaller,
-    [switch]$SkipPathUpdate
+    [switch]$SkipPathUpdate,
+    [switch]$SkipPwsh
 )
 
 $ErrorActionPreference = 'Stop'
@@ -175,7 +183,17 @@ function Set-ProfileActivation {
     }
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    Set-Content -LiteralPath $Path -Value $kept -Encoding UTF8
+    # Retry + .NET fallback: the very first write into a just-created profile folder can fail
+    # with FileNotFoundException (seen on PowerShell 7.7 MSIX right after "conda init pwsh").
+    $written = $false
+    for ($i = 0; $i -lt 3 -and -not $written; $i++) {
+        try { Set-Content -LiteralPath $Path -Value $kept -Encoding UTF8; $written = $true }
+        catch { Start-Sleep -Milliseconds 500 }
+    }
+    if (-not $written) {
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllLines($Path, [string[]]$kept, $utf8)
+    }
     Write-Log "Profile updated: $Path"
 }
 
@@ -230,6 +248,20 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     } catch {
         Write-Log ('WARN: could not broadcast WM_SETTINGCHANGE: ' + $_.Exception.Message)
     }
+}
+
+# PowerShell 7: resolve pwsh from PATH, else from the usual install locations
+# (%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe = MSIX / Store app execution alias,
+#  %ProgramFiles%\PowerShell\7\pwsh.exe       = MSI install directory).
+function Find-Pwsh {
+    $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($c in @(
+            (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe'),
+            (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'))) {
+        if (Test-Path -LiteralPath $c) { return $c }
+    }
+    return $null
 }
 
 # ------------------------------------------------------------------ main ---
@@ -330,6 +362,35 @@ function Invoke-Main {
         Write-Log 'conda config: auto_activate = false'
     }
 
+    # ---- 4b. PowerShell 7 (pwsh): winget install when missing ------------
+    $pwshExe = Find-Pwsh
+    if ($pwshExe) {
+        Write-Log ('pwsh (PowerShell 7) already installed (skip install): ' + $pwshExe)
+    } elseif ($SkipPwsh) {
+        Write-Log 'pwsh (PowerShell 7) missing, install skipped (-SkipPwsh)'
+    } elseif ($DryRun) {
+        Write-Log '[dry-run] would run: winget install --id Microsoft.PowerShell --exact --source winget --silent --accept-package-agreements --accept-source-agreements'
+    } else {
+        $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+        if (-not $winget) {
+            Write-Log 'WARN: pwsh (PowerShell 7) missing and winget.exe not found - install it manually: winget install --id Microsoft.PowerShell'
+        } else {
+            Write-Log 'pwsh (PowerShell 7) missing - installing with winget ...'
+            $wg = Invoke-Native $winget.Source @('install', '--id', 'Microsoft.PowerShell', '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements')
+            Write-LogDetail ($wg.Output | Select-Object -Last 12)
+            Write-Log ('winget exit=' + $wg.Code)
+            # the installer may have appended PATH entries - pick them up before looking again
+            $regPath = @([string][Environment]::GetEnvironmentVariable('Path', 'Machine'), [string][Environment]::GetEnvironmentVariable('Path', 'User'))
+            foreach ($seg in (($regPath -join ';') -split ';')) {
+                if ($seg -and -not (($env:Path -split ';') -contains $seg)) { $env:Path = $env:Path + ';' + $seg }
+            }
+            $pwshExe = Find-Pwsh
+            if ($pwshExe) { Write-Log ('PowerShell 7 installed: ' + $pwshExe) }
+            else { Write-Log 'WARN: PowerShell 7 still not found after winget install - continuing with Windows PowerShell 5.1 only' }
+        }
+    }
+    $hasPwsh = [bool]$pwshExe
+
     # ---- 5. shell integration --------------------------------------------
     if ($DryRun) {
         Write-Log '[dry-run] would run: conda init powershell'
@@ -338,12 +399,13 @@ function Invoke-Main {
         if ($init.Code -ne 0) { Write-Log ('WARN: conda init powershell exit=' + $init.Code) } else { Write-Log 'conda init powershell done (hook -> Documents\WindowsPowerShell\profile.ps1)' }
     }
 
-    $hasPwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
     if ($hasPwsh) {
         if ($DryRun) { Write-Log '[dry-run] would run: conda init pwsh' } else {
             $null = Invoke-Native $condaExe @('init', 'pwsh')
-            Write-Log 'conda init pwsh done'
+            Write-Log 'conda init pwsh done (hook -> Documents\PowerShell\profile.ps1)'
         }
+    } else {
+        Write-Log 'pwsh (PowerShell 7) not found - only the Windows PowerShell 5.1 profile gets the conda hooks'
     }
 
     # NEVER leave a conda hook in cmd AutoRun: it would run for EVERY "cmd /c ..." call.
@@ -361,22 +423,29 @@ function Invoke-Main {
     }
 
     # ---- 6. execution policy, otherwise profiles are not loaded ----------
+    # An effective policy that already allows local scripts (from LocalMachine / Process scope,
+    # e.g. PowerShell 7 MSIX where a CurrentUser powershell.config.json may not exist yet) is
+    # enough; only when it does not, try to set the CurrentUser scope.
     $pol = Get-ExecutionPolicy -Scope CurrentUser
-    if (@('Undefined', 'Restricted', 'AllSigned') -contains $pol) {
+    $eff = Get-ExecutionPolicy
+    if (@('RemoteSigned', 'Unrestricted', 'Bypass') -contains $eff) {
+        Write-Log ("ExecutionPolicy allows profiles: effective " + $eff + " (CurrentUser scope: " + $pol + ")")
+    } elseif (@('Undefined', 'Restricted', 'AllSigned') -contains $pol) {
         if ($DryRun) {
             Write-Log ("[dry-run] would set CurrentUser ExecutionPolicy to RemoteSigned (now " + $pol + ")")
         } else {
             try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction Stop }
             catch { Write-Log ('WARN: Set-ExecutionPolicy: ' + $_.Exception.Message) }
-            Write-Log ("ExecutionPolicy(CurrentUser) = " + (Get-ExecutionPolicy -Scope CurrentUser))
+            Write-Log ("ExecutionPolicy(CurrentUser) = " + (Get-ExecutionPolicy -Scope CurrentUser) + ", effective " + (Get-ExecutionPolicy))
         }
     } else {
         Write-Log ("ExecutionPolicy(CurrentUser) already " + $pol)
     }
 
-    # ---- 7. PowerShell profile auto-activation ---------------------------
-    $profiles = @((Join-Path $env:USERPROFILE 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1'))
+    # ---- 7. PowerShell profile auto-activation (pwsh 7 first) ------------
+    $profiles = @()
     if ($hasPwsh) { $profiles += (Join-Path $env:USERPROFILE 'Documents\PowerShell\Microsoft.PowerShell_profile.ps1') }
+    $profiles += (Join-Path $env:USERPROFILE 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1')
     foreach ($pf in $profiles) { Set-ProfileActivation -Path $pf -Env $EnvName }
 
     # ---- 8. User PATH: env first so "python" always resolves to the env ---
@@ -413,6 +482,13 @@ function Invoke-Main {
     Write-Log ("env python : " + ($pv.Output -join ' '))
     $pipv = Invoke-Native $envPy @('-m', 'pip', '--version')
     Write-Log ("env pip    : " + ($pipv.Output -join ' '))
+    if ($hasPwsh) {
+        $pw = Invoke-Native $pwshExe @('-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()')
+        $pwVer = @($pw.Output | Where-Object { $_ -match '^\d+\.\d+' } | Select-Object -First 1)
+        Write-Log ("pwsh       : " + $pwshExe + " -> " + ($pwVer -join ''))
+    } else {
+        Write-Log 'pwsh       : (not installed)'
+    }
 
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $inPath = $false

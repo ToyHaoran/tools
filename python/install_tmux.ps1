@@ -47,7 +47,7 @@
     Skip the detach/attach smoke test (the version check still runs).
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File D:\home\tools\python\install_tmux.ps1
+    pwsh -ExecutionPolicy Bypass -File D:\home\tools\python\install_tmux.ps1
 
 .EXAMPLE
     .\install_tmux.ps1 -DryRun
@@ -189,11 +189,18 @@ function Get-ReleaseInfo {
     foreach ($a in @($rel.assets)) {
         $assets += [pscustomobject]@{ Name = [string]$a.name; Size = [int64]$a.size; Url = [string]$a.browser_download_url }
     }
-    $pub = [string]$rel.published_at
+    # PowerShell 7 turns the ISO date into a [datetime]; Windows PowerShell 5.1 keeps the string
+    $pub = $rel.published_at
+    if ($pub -is [datetime]) {
+        $pubText = $pub.ToString('yyyy-MM-dd')
+    } else {
+        $pubText = [string]$pub
+        $pubText = $pubText.Substring(0, [Math]::Min(10, $pubText.Length))
+    }
     return [pscustomobject]@{
         Version     = ([string]$rel.tag_name -replace '^[vV]', '')
         Tag         = [string]$rel.tag_name
-        PublishedAt = $pub.Substring(0, [Math]::Min(10, $pub.Length))
+        PublishedAt = $pubText
         Assets      = $assets
     }
 }

@@ -2,7 +2,11 @@
 setlocal
 set "SCRIPT=%~dp0install_miniconda.ps1"
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%" %*
+rem Prefer PowerShell 7 (pwsh), fall back to Windows PowerShell 5.1
+set "PS=powershell.exe"
+where pwsh.exe >nul 2>nul && set "PS=pwsh.exe"
+
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%" %*
 set "RC=%ERRORLEVEL%"
 
 echo.
