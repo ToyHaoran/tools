@@ -1,6 +1,9 @@
 .vscode
 .agents
-久坐提醒.mp4
 *.exe
 *.ini
 logs
+*.mp4
+*.jpeg
+*.jpg
+*.png
