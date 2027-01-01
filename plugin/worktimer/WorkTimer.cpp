@@ -126,7 +126,7 @@ struct Plugin final : ITMPlugin, IPluginItem {
     const wchar_t* GetInfo(PluginInfoIndex i) override {
         switch(i) {
         case TMI_NAME: return GetItemName();
-        case TMI_VERSION: return L"1.4";
+        case TMI_VERSION: return L"1.5";
         case TMI_DESCRIPTION: return L"工作计时、每日提醒与倒计时。双击重置，右键设置。";
         default: return L"";
         }
@@ -177,7 +177,7 @@ struct Plugin final : ITMPlugin, IPluginItem {
         };
         add(1,L"重新开始"); add(2,state.paused ? L"继续计时" : L"暂停计时");
         add(3,L"启动倒计时…"); if(state.deadline) add(4,L"停止倒计时");
-        add(8,L"显示设置（文字与对齐）…");
+        add(8,L"显示设置（文字、对齐与样式）…");
         AppendMenuW(m,MF_SEPARATOR,0,nullptr);
         add(30,L"第 30 分钟提醒",state.minutes==30);
         add(60,L"第 60 分钟提醒",state.minutes==60);

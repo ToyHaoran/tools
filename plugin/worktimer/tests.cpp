@@ -20,6 +20,7 @@ static void checkLayout(ITMPlugin& plugin,HMODULE dll) {
     fputs(u8"\xEF\xBB\xBF[task_bar]\r\n[plugin_display_str_taskbar_window]\r\nWorkTimerTitle01 = 测试一下\r\n[other]\r\nWorkTimerSpace01 = ignored\r\n",f);
     fclose(f);
     layout.load(dir,ini,plugin);
+    for(auto& row:layout.rows) assert(!row.style);
     assert(!wcscmp(layout.rows[1].text,L"测试一下") && !*layout.rows[2].text);
     HDC dc=CreateCompatibleDC(nullptr);
     HBITMAP bmp=CreateBitmap(240,40,1,1,nullptr);
@@ -58,6 +59,30 @@ static void checkLayout(ITMPlugin& plugin,HMODULE dll) {
     plugin.OnExtenedInfo(ITMPlugin::EI_CONFIG_DIR,dir);
     draw(0,Left); draw(1,Center); draw(2,Right);
     assert(!plugin.GetItem(3)->IsCustomDraw());
+    HWND dialog=CreateDialogParamW(dll,MAKEINTRESOURCEW(201),nullptr,Layout::dialog,(LPARAM)&layout);
+    assert(dialog);
+    const int expected[]={Bold|Italic,Underline,Strikeout,Bold,Italic,0,15};
+    for(int i=0;i<7;++i) for(int j=0;j<4;++j) {
+        int id=Layout::styleId(i,j);
+        assert(GetDlgItem(dialog,id) && !!IsWindowEnabled(GetDlgItem(dialog,id))==(i!=3));
+        if (expected[i]&styles[j]) assert(CheckDlgButton(dialog,id,BST_CHECKED));
+    }
+    SendMessageW(dialog,WM_COMMAND,IDOK,0);
+    if (IsWindow(dialog)) DestroyWindow(dialog);
+    assert(layout.save(ini,plugin));
+    layout.load(dir,ini,plugin);
+    for(int i=0;i<7;++i) assert(layout.rows[i].style==expected[i]);
+    plugin.OnExtenedInfo(ITMPlugin::EI_CONFIG_DIR,dir);
+    assert(plugin.GetItem(0)->GetItemWidthEx(dc)==layout.measure(0,dc,L"88:88:88"));
+    draw(0,Left); draw(1,Center); draw(2,Right);
+    assert(GetCurrentObject(dc,OBJ_FONT)==font && !plugin.GetItem(3)->IsCustomDraw());
+    {
+        RowFont styled(dc,layout.rows[6].style);
+        LOGFONTW lf{};
+        assert(GetObjectW(GetCurrentObject(dc,OBJ_FONT),sizeof(lf),&lf));
+        assert(lf.lfWeight>=FW_BOLD && lf.lfItalic && lf.lfUnderline && lf.lfStrikeOut);
+    }
+    assert(GetCurrentObject(dc,OBJ_FONT)==font);
     layout.rows[1]=Row{};
     layout.rows[0].align=Native;
     assert(layout.save(ini,plugin));
@@ -109,5 +134,5 @@ int main() {
     assert(!wcscmp(item->GetItemValueText(),L"00:00:00"));
     checkLayout(*entry(),dll);
     FreeLibrary(dll);
-    puts("PASS: timer events, resource, export, six spacers, ticking, reset, alignment pixels, Unicode persistence");
+    puts("PASS: timer events, resource, export, six spacers, ticking, reset, alignment pixels, Unicode persistence, row styles");
 }
