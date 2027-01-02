@@ -243,6 +243,12 @@ public partial class MainWindow : Window
 
     private void SaveOnExit()
     {
+        try { translator.SaveTranscript(); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Notify("无法保存字幕原文，请检查运行目录权限和磁盘空间");
+        }
+
         if (IsLoaded && WindowState == WindowState.Normal)
         {
             RememberPosition();

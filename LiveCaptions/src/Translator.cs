@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
@@ -37,6 +38,7 @@ internal sealed class Translator : IDisposable
     private readonly CancellationTokenSource stop = new();
     private string previous = "", current = "";
     public bool HasSource => buffer.Count != 0;
+    public void SaveTranscript() => stream.SaveTranscript();
     public bool SystemVisible => captions.Visible;
     public void ShowSystem() => captions.Show(!captions.Visible);
 
@@ -252,7 +254,8 @@ internal sealed class Translator : IDisposable
 internal sealed class CaptionStream
 {
     internal static readonly char[] EndMarks = ".?!。？！".ToCharArray();
-    private string snapshot = "", prefix = "";
+    private readonly StringBuilder transcript = new();
+    private string snapshot = "";
     private static readonly Regex boundaries = new(
         @"(?:[。！？!?]+|(?<!\d)\.+(?!\w)|(?<=\d)\.+(?!\d))[""”’）)]*|\n",
         RegexOptions.Compiled);
@@ -267,14 +270,35 @@ internal sealed class CaptionStream
             if (start < 0)
             {
                 // A fresh, disjoint block must not overwrite an unfinished sentence.
-                prefix += snapshot + "\n";
+                transcript.Append(snapshot).Append('\n');
             }
             else if (start > 0)
-                prefix += snapshot[..start];
+                transcript.Append(snapshot, 0, start);
         }
         snapshot = next;
-        if (prefix.Length > 16384) prefix = prefix[^16384..];
+        // Limit display and translation work without trimming the session transcript.
+        int length = Math.Min(transcript.Length, 16384);
+        string prefix = transcript.ToString(transcript.Length - length, length);
         return Split(prefix + snapshot).TakeLast(64).ToArray();
+    }
+
+    public void SaveTranscript()
+    {
+        if (snapshot.Length == 0) return;
+        string stamp = DateTime.Now.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        for (int i = 0; ; i++)
+        {
+            string name = i == 0 ? $"{stamp}.log" : $"{stamp}_{i}.log";
+            string path = Path.Combine(AppContext.BaseDirectory, name);
+            FileStream file;
+            try { file = new FileStream(path, FileMode.CreateNew, FileAccess.Write); }
+            catch (IOException) when (File.Exists(path)) { continue; }
+
+            using var writer = new StreamWriter(file);
+            foreach (string line in Split(transcript.ToString() + snapshot))
+                writer.WriteLine(line);
+            return;
+        }
     }
 
     private static int FindStart(string old, string next)
