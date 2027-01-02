@@ -23,6 +23,13 @@ public partial class MainWindow : Window
     private Rect initialBounds;
     private bool resizing, positioning, dragging;
 
+    [STAThread]
+    public static void Main()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        app.Run(new MainWindow());
+    }
+
     public MainWindow()
     {
         InitializeComponent();

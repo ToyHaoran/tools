@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows.Automation;
 using LiveCaptionsTranslator.apis;
 using LiveCaptionsTranslator.models;
-using LiveCaptionsTranslator.utils;
 
 namespace LiveCaptionsTranslator;
 
@@ -112,7 +115,7 @@ internal sealed class Translator : IDisposable
     {
         int end = source.Length - 1;
         while (end >= 0 && source[end] is '"' or '”' or '’' or ')' or '）') end--;
-        return end >= 0 && TextUtil.PUNC_EOS.Contains(source[end]);
+        return end >= 0 && CaptionStream.EndMarks.Contains(source[end]);
     }
 
     private void Update(string raw)
@@ -240,5 +243,170 @@ internal sealed class Translator : IDisposable
         buffer.Clear();
         captions.Dispose();
         stop.Dispose();
+    }
+}
+
+// Windows supplies a rolling, revisable snapshot, not a stream of individual sentences.
+internal sealed class CaptionStream
+{
+    internal static readonly char[] EndMarks = ".?!。？！".ToCharArray();
+    private string snapshot = "", prefix = "";
+    private static readonly Regex boundaries = new(
+        @"(?:[。！？!?]+|(?<!\d)\.+(?!\w)|(?<=\d)\.+(?!\d))[""”’）)]*|\n",
+        RegexOptions.Compiled);
+
+    public string[]? Read(string raw)
+    {
+        var next = Regex.Replace(raw, @"\s+", " ").Trim();
+        if (next.Length == 0 || snapshot == next) return null;
+        if (snapshot.Length != 0)
+        {
+            int start = FindStart(snapshot, next);
+            if (start < 0)
+            {
+                // A fresh, disjoint block must not overwrite an unfinished sentence.
+                prefix += snapshot + "\n";
+            }
+            else if (start > 0)
+                prefix += snapshot[..start];
+        }
+        snapshot = next;
+        if (prefix.Length > 16384) prefix = prefix[^16384..];
+        return Split(prefix + snapshot).TakeLast(64).ToArray();
+    }
+
+    private static int FindStart(string old, string next)
+    {
+        if (next.StartsWith(old, StringComparison.Ordinal) || old.StartsWith(next, StringComparison.Ordinal))
+            return 0;
+
+        // Similar short sentences can be consecutive, even when the old block vanished.
+        if (CaptionStream.EndMarks.Contains(old[^1]) && old.IndexOfAny(CaptionStream.EndMarks) == old.Length - 1)
+        {
+            string stem = old[..^1];
+            if (stem.Length > 0 && next.StartsWith(stem, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (CaptionStream.EndMarks.Contains(next[^1])) return -1;
+        }
+
+        // Match the start of the new viewport even if its last words were corrected.
+        int longest = 0, position = -1;
+        for (int i = old.IndexOf(next[0]); i >= 0; i = old.IndexOf(next[0], i + 1))
+        {
+            int n = 0;
+            while (n < next.Length && i + n < old.Length && old[i + n] == next[n]) n++;
+            if (n > longest && (n >= 8 || (i + n == old.Length && n >= 2) ||
+                (i == 0 && (n >= 3 || !CaptionStream.EndMarks.Contains(old[^1])))))
+            {
+                longest = n;
+                position = i;
+            }
+            if (n == next.Length || n == old.Length - i && n >= 8) break;
+        }
+        return position;
+    }
+
+    private static IEnumerable<string> Split(string text)
+    {
+        int offset = 0;
+        foreach (int end in boundaries.Matches(text).Select(m => m.Index + m.Length).Append(text.Length))
+        {
+            string part = text[offset..end].Trim();
+            offset = end;
+            while (part.Length > 220)
+            {
+                int cut = part.LastIndexOf(' ', 219);
+                if (cut < 100) cut = char.IsLowSurrogate(part[220]) ? 219 : 220;
+                yield return part[..cut];
+                part = part[cut..].TrimStart();
+            }
+            if (part.Length > 0) yield return part;
+        }
+    }
+}
+
+internal sealed class LiveCaptionsHandler : IDisposable
+{
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint hwnd, out Rect rect);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string className, string? title);
+
+    private static nint Find() => FindWindow("LiveCaptionsDesktopWindow", null);
+    private AutomationElement? text;
+    private Process? started;
+    private nint handle, moved;
+    private int left, top;
+    public bool Visible { get; private set; }
+
+    // Keep the UI Automation provider active. Minimizing can invalidate CaptionsTextBlock.
+    public void Show(bool visible)
+    {
+        Visible = visible;
+        if (handle == 0 || handle != Find()) return;
+        const uint keepSizeOrderAndFocus = 0x0015;
+        if (visible && moved == handle)
+        {
+            SetWindowPos(handle, 0, left, top, 0, 0, keepSizeOrderAndFocus);
+            moved = 0;
+        }
+        else if (!visible && moved != handle && GetWindowRect(handle, out var rect))
+        {
+            left = rect.Left == -30000 ? 100 : rect.Left;
+            top = rect.Top == -30000 ? 100 : rect.Top;
+            if (SetWindowPos(handle, 0, -30000, -30000, 0, 0, keepSizeOrderAndFocus))
+                moved = handle;
+        }
+    }
+
+    public async Task<string?> ReadAsync(CancellationToken token)
+    {
+        var current = Find();
+        if (current == 0)
+        {
+            if (started == null || started.HasExited)
+            {
+                started?.Dispose();
+                started = Process.Start(new ProcessStartInfo("LiveCaptions.exe") { UseShellExecute = true });
+            }
+            for (int i = 0; i < 80 && current == 0; i++)
+            {
+                await Task.Delay(150, token);
+                current = Find();
+            }
+            if (current == 0) throw new InvalidOperationException("无法打开 Windows 实时字幕");
+        }
+        if (handle != current)
+        {
+            handle = current;
+            text = null;
+        }
+        var cached = text;
+        var result = await Task.Run(() =>
+        {
+            var element = cached ?? AutomationElement.FromHandle(current).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "CaptionsTextBlock"));
+            return (element, value: element?.Current.Name);
+        }, token);
+        token.ThrowIfCancellationRequested();
+        text = result.element;
+        if (text != null && !Visible && moved != handle) Show(false);
+        return result.value;
+    }
+
+    public void Reset() => text = null;
+
+    public void Dispose()
+    {
+        Show(true);
+        try
+        {
+            if (started is { HasExited: false }) started.CloseMainWindow();
+        }
+        catch (InvalidOperationException) { }
+        finally { started?.Dispose(); }
     }
 }

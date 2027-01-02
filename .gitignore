@@ -7,3 +7,10 @@ logs
 *.jpeg
 *.jpg
 *.png
+
+# LiveCaptions
+/LiveCaptions/**/bin/
+/LiveCaptions/**/obj/
+/LiveCaptions/**/.vs/
+/LiveCaptions/**/*.user
+/LiveCaptions/**/setting.json*

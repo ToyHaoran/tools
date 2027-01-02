@@ -3,6 +3,12 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <Platforms>AnyCPU;ARM64</Platforms>
+    <BaseOutputPath>obj\build\</BaseOutputPath>
+    <PublishDir>$(MSBuildProjectDirectory)\bin\</PublishDir>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**</DefaultItemExcludes>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
     <UseWindowsForms>true</UseWindowsForms>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <Nullable>enable</Nullable>
@@ -11,7 +17,6 @@
     <Version>1.7.1300.1822</Version>
   </PropertyGroup>
   <ItemGroup>
-    <ApplicationDefinition Include="src\App.xaml" />
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Linq" />
