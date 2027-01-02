@@ -209,6 +209,8 @@ internal sealed class Translator : IDisposable
             sentence.Translation = ex switch
             {
                 OperationCanceledException => "〔翻译超时〕",
+                InvalidOperationException when Setting.Active is Google2Config google && string.IsNullOrWhiteSpace(google.ApiKey)
+                    => "〔请在 API 设置中填写 Google2 API Key〕",
                 HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => "〔接口限流〕",
                 HttpRequestException { StatusCode: { } code } => $"〔翻译接口 HTTP {(int)code}〕",
                 HttpRequestException => "〔网络连接失败〕",

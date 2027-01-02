@@ -56,6 +56,7 @@ public sealed class Setting
     {
         var type = name switch
         {
+            "Google2" => typeof(Google2Config),
             "Ollama" => typeof(OllamaConfig),
             "OpenAI" => typeof(OpenAIConfig),
             "OpenRouter" => typeof(OpenRouterConfig),
@@ -129,6 +130,11 @@ public class TranslateAPIConfig
 
     public string ResolveLanguage(string language) => SupportedLanguages.GetValueOrDefault(language, language);
 
+}
+
+public sealed class Google2Config : TranslateAPIConfig
+{
+    public string ApiKey { get; set; } = "";
 }
 
 public class BaseLLMConfig : TranslateAPIConfig

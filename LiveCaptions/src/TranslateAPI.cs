@@ -270,7 +270,9 @@ public static partial class TranslateAPI
 
     public static async Task<string> Google2(string text, CancellationToken token = default)
     {
-        string apiKey = "AIzaSyA6EEtrDCfBkHV8uU2lgGY-N383ZgAOo7Y";
+        var config = (Google2Config)Translator.Setting["Google2"];
+        if (string.IsNullOrWhiteSpace(config.ApiKey)) throw new InvalidOperationException();
+        string apiKey = Uri.EscapeDataString(config.ApiKey);
         var language = Translator.Setting.TargetLanguage;
         string strategy = "2";
 
