@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>src\LiveCaptions-Translator.ico</ApplicationIcon>
+    <Copyright>Copyright (c) 2024 SakiRinn and other contributors</Copyright>
+    <Version>1.7.1300.1822</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="src\App.xaml" />
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+</Project>
