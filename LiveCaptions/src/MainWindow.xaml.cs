@@ -59,6 +59,11 @@ public partial class MainWindow : Window
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Toggle(); };
         tray.Visible = true;
+        SourceLine.RowsRemoved += count =>
+        {
+            if (reading.Contains(SourceView)) ScrollByLines(SourceView, -count);
+        };
+        DpiChanged += (_, _) => LayoutLines();
         Loaded += Start;
         Closed += (_, _) =>
         {
@@ -145,7 +150,7 @@ public partial class MainWindow : Window
 
         double limit = fixedHeight ? double.PositiveInfinity : 5;
         TranslatedView.MaxHeight = Math.Min(limit, Math.Floor(translatedSpace / translation)) * translation;
-        SourceView.MaxHeight = Math.Min(limit, Math.Floor(sourceSpace / source)) * source;
+        SourceView.MaxHeight = Math.Min(limit, Math.Floor(sourceSpace / source + 1e-6)) * source;
     }
 
     private double splitHeight;
@@ -176,10 +181,8 @@ public partial class MainWindow : Window
     {
         Width = Math.Clamp(settings.Width, MinWidth, SystemParameters.VirtualScreenWidth);
         Translation.FontFamily = new FontFamily(settings.TranslationFont);
-        SourceLine.FontFamily = new FontFamily(settings.SourceFont);
         Translation.FontSize = Math.Clamp(settings.FontSize, 12, 48);
-        SourceLine.FontSize = Math.Clamp(settings.SourceFontSize ?? 22, 12, 48);
-        SourceLine.LineHeight = Math.Ceiling(SourceLine.FontFamily.LineSpacing * SourceLine.FontSize);
+        SourceLine.SetFont(new FontFamily(settings.SourceFont), Math.Clamp(settings.SourceFontSize ?? 22, 12, 48));
         Translation.LineHeight = Math.Ceiling(Translation.FontFamily.LineSpacing * Translation.FontSize);
         MaxHeight = SystemParameters.WorkArea.Height;
         SizeToContent = settings.Height.HasValue ? SizeToContent.Manual : SizeToContent.Height;
